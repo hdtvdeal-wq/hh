@@ -1,0 +1,6 @@
+{
+  "name": "Crosswalk — City Decision Navigation",
+  "description": "Big-city pedestrian and transit navigation for NYC and major cities using Google Maps Platform with landmark-aware, easy-to-read decision cards.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
