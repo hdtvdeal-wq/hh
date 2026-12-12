@@ -5,6 +5,7 @@ import {
   formatDistanceImperial,
   haversineDistanceMeters,
 } from '../utils/navigationHelpers';
+import { fetchPublicGeocode } from '../utils/publicApi';
 
 export interface PlaceSuggestionItem {
   id: string;
@@ -123,13 +124,10 @@ export function usePlaceAutocomplete(
           city: cityName,
           limit: '18',
         });
-        const res = await fetch(`/api/geocode?${params.toString()}`, {
-          signal: controller.signal,
-        });
-        if (!res.ok) {
-          throw new Error(`Search returned ${res.status}`);
-        }
-        const data = (await res.json()) as { features?: PhotonFeature[] };
+        const data = (await fetchPublicGeocode(
+          params,
+          controller.signal
+        )) as { features?: PhotonFeature[] };
         if (cancelled) return;
 
         const seenLabels = new Set<string>();

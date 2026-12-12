@@ -14,6 +14,7 @@ import type {
   RouteEndpoint,
   TravelModeOption,
 } from './types/navigation';
+import { fetchPublicReverse } from './utils/publicApi';
 
 const DEFAULT_CITY = CITY_PRESETS[0];
 const DEFAULT_CORRIDOR = DEFAULT_CITY.corridors[0];
@@ -175,15 +176,16 @@ export default function App() {
       }
       setActiveCorridorId(null);
 
-      void fetch(
-        `/api/reverse?lat=${encodeURIComponent(
-          String(point.lat)
-        )}&lon=${encodeURIComponent(String(point.lng))}&mode=place`,
-        { signal: controller.signal }
+      void fetchPublicReverse(
+        point.lat,
+        point.lng,
+        'place',
+        controller.signal
       )
-        .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
-          const props = data?.features?.[0]?.properties;
+          const props = data?.features?.[0]?.properties as
+            | { name?: string; housenumber?: string; street?: string }
+            | undefined;
           if (!props || controller.signal.aborted) return;
           const resolvedName =
             props.name ||

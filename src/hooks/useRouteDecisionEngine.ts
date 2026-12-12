@@ -21,6 +21,11 @@ import {
   mapOsrmManeuverToCode,
   translateManeuverTitle,
 } from '../utils/navigationHelpers';
+import {
+  fetchPublicGeocode,
+  fetchPublicReverse,
+  fetchPublicRoute,
+} from '../utils/publicApi';
 
 const WALKING_SPEED_MPS = 1.38;
 
@@ -109,13 +114,9 @@ async function resolveEndpointLocation(
     city: city.name,
     limit: '3',
   });
-  const res = await fetch(`/api/geocode?${params.toString()}`, {
-    signal,
-  });
-  if (!res.ok) {
+  const data = (await fetchPublicGeocode(params, signal).catch(() => {
     throw new Error(`Could not locate "${ep.label}".`);
-  }
-  const data = (await res.json()) as { features?: PhotonFeature[] };
+  })) as { features?: PhotonFeature[] };
   const first = data.features?.[0];
   if (!first) {
     throw new Error(`Could not find "${ep.label}" in ${city.name}.`);
@@ -344,19 +345,16 @@ export function useRouteDecisionEngine(
             await new Promise((r) => window.setTimeout(r, 250));
             if (signal.aborted || enrichmentTokenRef.current !== runToken) break;
 
-            const params = new URLSearchParams({
-              lat: String(targetCoord.lat),
-              lon: String(targetCoord.lng),
-              mode: 'landmarks',
-            });
-            const res = await fetch(`/api/reverse?${params.toString()}`, {
-              signal,
-            });
-            if (!res.ok) {
+            const data = (await fetchPublicReverse(
+              targetCoord.lat,
+              targetCoord.lng,
+              'landmarks',
+              signal
+            ).catch(() => null)) as { features?: PhotonFeature[] } | null;
+            if (!data) {
               consecutiveFailures += 1;
               continue;
             }
-            const data = (await res.json()) as { features?: PhotonFeature[] };
             if (signal.aborted || enrichmentTokenRef.current !== runToken) break;
 
             const seenNames: Record<string, boolean> = {};
@@ -546,22 +544,19 @@ export function useRouteDecisionEngine(
         });
 
         let payload: { code?: string; routes?: OsrmRoute[] } | null = null;
-        let lastStatus = 0;
-
         try {
-          const res = await fetch(`/api/route?${routeParams.toString()}`, {
-            signal: controller.signal,
-          });
-          if (res.ok) {
-            const json = (await res.json()) as {
-              code?: string;
-              routes?: OsrmRoute[];
-            };
-            if (json.code === 'Ok' && (json.routes?.length ?? 0) > 0) {
-              payload = json;
-            }
+          const json = (await fetchPublicRoute(
+            travelMode,
+            coords,
+            !midPt,
+            controller.signal
+          )) as {
+            code?: string;
+            routes?: OsrmRoute[];
+          };
+          if (json.code === 'Ok' && (json.routes?.length ?? 0) > 0) {
+            payload = json;
           }
-          lastStatus = res.status;
         } catch (err) {
           if (err instanceof Error && err.name === 'AbortError') throw err;
         }
@@ -578,9 +573,7 @@ export function useRouteDecisionEngine(
           setAlternatives([]);
           setAlternativePaths([]);
           setError(
-            lastStatus
-              ? `Routing service returned ${lastStatus}`
-              : 'No route found between those places.'
+            'No route found between those places.'
           );
           return;
         }

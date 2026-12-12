@@ -3,6 +3,7 @@ import type {
   LatLngPoint,
   TravelModeOption,
 } from '../types/navigation';
+import { fetchPublicReverse } from './publicApi';
 
 export function formatDistanceImperial(meters: number): string {
   if (!Number.isFinite(meters) || meters <= 0) return '0 ft';
@@ -368,16 +369,12 @@ export async function reverseGeocodeLabel(
   signal?: AbortSignal
 ): Promise<string> {
   try {
-    const params = new URLSearchParams({
-      lat: String(point.lat),
-      lon: String(point.lng),
-      mode: 'place',
-    });
-    const res = await fetch(`/api/reverse?${params.toString()}`, { signal });
-    if (!res.ok) {
-      return `${point.lat.toFixed(4)}, ${point.lng.toFixed(4)}`;
-    }
-    const data = (await res.json()) as {
+    const data = (await fetchPublicReverse(
+      point.lat,
+      point.lng,
+      'place',
+      signal
+    )) as {
       features?: Array<{
         properties?: {
           name?: string;
