@@ -527,7 +527,7 @@ export function CartoNavigationMap({
     const map = mapRef.current;
     if (!map) return;
 
-    const displayLoc = userLocation ?? originPoint;
+    const displayLoc = userLocation;
     if (!displayLoc) {
       if (userMarkerRef.current) {
         map.removeLayer(userMarkerRef.current);
@@ -623,7 +623,6 @@ export function CartoNavigationMap({
     wasFollowingRef.current = shouldFollow;
   }, [
     userLocation,
-    originPoint,
     userHeading,
     gpsAccuracyMeters,
     isActiveWalk,
