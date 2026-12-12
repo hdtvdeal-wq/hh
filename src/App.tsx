@@ -281,7 +281,7 @@ export default function App() {
       {/* Full-Bleed OpenStreetMap Canvas */}
       <CartoNavigationMap
         city={selectedCity}
-        originPoint={engine.originPoint}
+        originPoint={origin?.location ?? engine.originPoint}
         destinationPoint={engine.destinationPoint}
         detourPoint={engine.detourPoint}
         userLocation={activeUserLocation}
