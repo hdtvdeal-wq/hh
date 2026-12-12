@@ -255,7 +255,7 @@ export default function App() {
 
   const activeUserLocation = simulation.isSimulating
     ? simulation.simLocation
-    : liveNav.gpsLocation ?? engine.originPoint;
+    : liveNav.gpsLocation;
 
   const activeUserHeading = simulation.isSimulating
     ? simulation.simHeading
