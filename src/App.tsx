@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { RefreshCw, X } from 'lucide-react';
+import { RefreshCw, Settings2, X } from 'lucide-react';
 import { CartoNavigationMap } from './components/CartoNavigationMap';
 import { DecisionCardDeck } from './components/DecisionCardDeck';
 import { FloatingSearchBar } from './components/FloatingSearchBar';
@@ -40,6 +40,7 @@ export default function App() {
     'destination'
   );
   const [coarseNoticeDismissed, setCoarseNoticeDismissed] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
   const hasCustomOriginRef = useRef(false);
   const dropAbortRef = useRef<AbortController | null>(null);
@@ -301,6 +302,7 @@ export default function App() {
         fitNonce={engine.fitNonce}
         onFitRoute={engine.fitEntireRoute}
         onUseMyLocation={handleUseMyLocation}
+        onOpenSettings={() => setIsSettingsOpen(true)}
         isLocating={liveNav.isLocating}
       />
 
@@ -335,6 +337,90 @@ export default function App() {
         onUseMyLocation={handleUseMyLocation}
         onPickStartOnMap={() => setPinMode('origin')}
       />
+
+      {isSettingsOpen && (
+        <div
+          className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-950/45 p-4"
+          onClick={() => setIsSettingsOpen(false)}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="settings-title"
+            className="pointer-events-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mb-5 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Settings2 className="h-5 w-5 text-slate-600" aria-hidden="true" />
+                <h2
+                  id="settings-title"
+                  className="font-display text-lg font-bold text-slate-900"
+                >
+                  Settings
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsSettingsOpen(false)}
+                aria-label="Close settings"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div className="rounded-xl bg-slate-50 p-3">
+                <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  App version
+                </div>
+                <div className="mt-1 font-mono text-sm text-slate-900">
+                  {__APP_VERSION__}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 p-3">
+                <div className="text-sm font-semibold text-slate-900">
+                  GPS status
+                </div>
+                <p className="mt-1 text-sm leading-relaxed text-slate-600">
+                  {liveNav.isLocating
+                    ? 'Requesting a precise location…'
+                    : liveNav.gpsAccuracyMeters !== null &&
+                      liveNav.gpsAccuracyMeters > 75
+                    ? `Approximate fix only (±${liveNav.gpsAccuracyMeters} m).`
+                    : liveNav.gpsLocation
+                    ? `Fix received (±${liveNav.gpsAccuracyMeters ?? 'unknown'} m).`
+                    : 'No precise location fix yet.'}
+                </p>
+                {liveNav.geoError && (
+                  <p role="status" className="mt-2 text-xs text-amber-800">
+                    {liveNav.geoError}
+                  </p>
+                )}
+                <p className="mt-2 text-xs text-slate-500">
+                  Live location uses fixes reporting accuracy of 75 m or better.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleRefreshGps}
+                  disabled={liveNav.isLocating}
+                  className="mt-3 inline-flex min-h-[38px] items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${
+                      liveNav.isLocating ? 'animate-spin' : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                  Retry GPS
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
 
       {/* Pick Start Pin Mode Banner */}
       {pinMode === 'origin' && (

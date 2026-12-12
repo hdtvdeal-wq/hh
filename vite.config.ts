@@ -7,6 +7,11 @@ import {defineConfig} from 'vite';
 export default defineConfig(() => {
   return {
     base: './',
+    define: {
+      __APP_VERSION__: JSON.stringify(
+        process.env.GITHUB_SHA?.slice(0, 7) ?? 'dev'
+      ),
+    },
     plugins: [
       react(),
       tailwindcss(),

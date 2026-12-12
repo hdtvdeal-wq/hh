@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
-import { LocateFixed, Maximize2 } from 'lucide-react';
+import { LocateFixed, Maximize2, Settings2 } from 'lucide-react';
 import type {
   CartoBasemapStyle,
   CityPreset,
@@ -35,6 +35,7 @@ interface CartoNavigationMapProps {
   fitNonce: number;
   onFitRoute: () => void;
   onUseMyLocation: () => void;
+  onOpenSettings: () => void;
   isLocating: boolean;
 }
 
@@ -253,6 +254,7 @@ export function CartoNavigationMap({
   fitNonce,
   onFitRoute,
   onUseMyLocation,
+  onOpenSettings,
   isLocating,
 }: CartoNavigationMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -721,6 +723,15 @@ export function CartoNavigationMap({
         </div>
 
         <div className="pointer-events-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label="Open settings"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200/80 bg-white/95 text-slate-800 shadow-md backdrop-blur-md hover:bg-white"
+          >
+            <Settings2 className="h-4 w-4" aria-hidden="true" />
+          </button>
+
           {isActiveWalk && !isFollowingUser && (
             <button
               type="button"
