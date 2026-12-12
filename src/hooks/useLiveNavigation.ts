@@ -138,20 +138,6 @@ export function useLiveNavigation({
 
   const handlePositionUpdate = useCallback(
     (pos: GeolocationPosition, isCoarseBackup = false) => {
-      if (isCoarseBackup) {
-        if (!prevGpsRef.current) {
-          setIsLocating(false);
-          setGeoError(
-            'Only an approximate location is available. Wait for a precise GPS fix or choose Pick Start on Map.'
-          );
-          if (isWalkingLiveRef.current) {
-            setIsWalkingLive(false);
-            setIsFollowingUser(false);
-          }
-        }
-        return;
-      }
-
       if (
         !Number.isFinite(pos.coords.latitude) ||
         !Number.isFinite(pos.coords.longitude) ||
@@ -170,15 +156,30 @@ export function useLiveNavigation({
         Number.isFinite(pos.coords.accuracy)
           ? pos.coords.accuracy
           : 100;
+      if (isCoarseBackup || accuracy > 75) {
+        if (!prevGpsRef.current) {
+          setGpsAccuracyMeters(Math.round(accuracy));
+          setIsLocating(false);
+          setGeoError(
+            `Only an approximate location is available (±${Math.round(
+              accuracy
+            )} m). Wait for a precise GPS fix or choose Pick Start on Map.`
+          );
+          if (isWalkingLiveRef.current) {
+            setIsWalkingLive(false);
+            setIsFollowingUser(false);
+          }
+        }
+        return;
+      }
+
       const now = Date.now();
       const fixAgeMs = now - lastFixTimeRef.current;
 
-      // Reject coarse fallback or noisy cell-tower jumps when we already have a sharp GPS fix
       if (
         prevGpsRef.current &&
-        lastAccuracyRef.current <= 40 &&
         fixAgeMs < 15000 &&
-        (isCoarseBackup || accuracy > 95)
+        accuracy > Math.max(40, lastAccuracyRef.current * 1.5)
       ) {
         return;
       }
