@@ -252,7 +252,11 @@ export default function App() {
 
   const activeUserLocation = simulation.isSimulating
     ? simulation.simLocation
-    : liveNav.gpsLocation;
+    : liveNav.gpsLocation ?? liveNav.approximateGpsLocation;
+  const isApproximateUserLocation =
+    !simulation.isSimulating &&
+    !liveNav.gpsLocation &&
+    Boolean(liveNav.approximateGpsLocation);
 
   const activeUserHeading = simulation.isSimulating
     ? simulation.simHeading
@@ -273,7 +277,7 @@ export default function App() {
   const isCoarseGps =
     !simulation.isSimulating &&
     !coarseNoticeDismissed &&
-    Boolean(liveNav.gpsLocation) &&
+    Boolean(liveNav.approximateGpsLocation) &&
     liveNav.gpsAccuracyMeters !== null &&
     liveNav.gpsAccuracyMeters > 75;
 
@@ -286,6 +290,7 @@ export default function App() {
         destinationPoint={engine.destinationPoint}
         detourPoint={engine.detourPoint}
         userLocation={activeUserLocation}
+        isApproximateLocation={isApproximateUserLocation}
         userHeading={activeUserHeading}
         gpsAccuracyMeters={liveNav.gpsAccuracyMeters}
         isActiveWalk={liveNav.isWalkingLive || simulation.isSimulating}
@@ -387,8 +392,9 @@ export default function App() {
                 <p className="mt-1 text-sm leading-relaxed text-slate-600">
                   {liveNav.isLocating
                     ? 'Requesting a precise location…'
-                    : liveNav.gpsAccuracyMeters !== null &&
-                      liveNav.gpsAccuracyMeters > 75
+                    : liveNav.approximateGpsLocation ||
+                      (liveNav.gpsAccuracyMeters !== null &&
+                        liveNav.gpsAccuracyMeters > 75)
                     ? `Approximate fix only (±${liveNav.gpsAccuracyMeters} m).`
                     : liveNav.gpsLocation
                     ? `Fix received (±${liveNav.gpsAccuracyMeters ?? 'unknown'} m).`

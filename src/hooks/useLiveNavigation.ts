@@ -21,6 +21,7 @@ interface UseLiveNavigationOptions {
 
 export interface UseLiveNavigationResult {
   gpsLocation: LatLngPoint | null;
+  approximateGpsLocation: LatLngPoint | null;
   gpsHeading: number | null;
   gpsAccuracyMeters: number | null;
   isLocating: boolean;
@@ -70,6 +71,8 @@ export function useLiveNavigation({
   onRerouteFromLocation,
 }: UseLiveNavigationOptions): UseLiveNavigationResult {
   const [gpsLocation, setGpsLocation] = useState<LatLngPoint | null>(null);
+  const [approximateGpsLocation, setApproximateGpsLocation] =
+    useState<LatLngPoint | null>(null);
   const [gpsHeading, setGpsHeading] = useState<number | null>(null);
   const [gpsAccuracyMeters, setGpsAccuracyMeters] = useState<number | null>(
     null
@@ -156,18 +159,22 @@ export function useLiveNavigation({
         Number.isFinite(pos.coords.accuracy)
           ? pos.coords.accuracy
           : 100;
+      const nextLoc: LatLngPoint = {
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+      };
       if (isCoarseBackup || accuracy > 75) {
         if (!prevGpsRef.current) {
+          setApproximateGpsLocation(nextLoc);
           setGpsAccuracyMeters(Math.round(accuracy));
           setIsLocating(false);
           setGeoError(
             `Only an approximate location is available (±${Math.round(
               accuracy
-            )} m). Wait for a precise GPS fix or choose Pick Start on Map.`
+            )} m). The map marker is an estimate; wait for a precise GPS fix before starting a live walk.`
           );
           if (isWalkingLiveRef.current) {
             setIsWalkingLive(false);
-            setIsFollowingUser(false);
           }
         }
         return;
@@ -188,11 +195,6 @@ export function useLiveNavigation({
         window.clearTimeout(fallbackTimerRef.current);
         fallbackTimerRef.current = null;
       }
-
-      const nextLoc: LatLngPoint = {
-        lat: pos.coords.latitude,
-        lng: pos.coords.longitude,
-      };
 
       const prev = prevGpsRef.current;
       const speed = pos.coords.speed;
@@ -220,6 +222,7 @@ export function useLiveNavigation({
 
       setIsLocating(false);
       setGpsLocation(nextLoc);
+      setApproximateGpsLocation(null);
       setGpsAccuracyMeters(Math.round(accuracy));
       setGeoError(null);
 
@@ -399,6 +402,7 @@ export function useLiveNavigation({
           lastAccuracyRef.current = Number.POSITIVE_INFINITY;
           anchoredAccuracyRef.current = null;
           setGpsLocation(null);
+          setApproximateGpsLocation(null);
           setGpsAccuracyMeters(null);
           setGpsHeading(null);
         }
@@ -727,6 +731,7 @@ export function useLiveNavigation({
 
   return {
     gpsLocation,
+    approximateGpsLocation,
     gpsHeading: effectiveHeading,
     gpsAccuracyMeters,
     isLocating,

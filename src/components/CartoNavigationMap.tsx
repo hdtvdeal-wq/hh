@@ -19,6 +19,7 @@ interface CartoNavigationMapProps {
   destinationPoint: LatLngPoint | null;
   detourPoint: LatLngPoint | null;
   userLocation: LatLngPoint | null;
+  isApproximateLocation: boolean;
   userHeading: number;
   gpsAccuracyMeters?: number | null;
   isActiveWalk: boolean;
@@ -63,12 +64,17 @@ const TILE_STYLES: { id: CartoBasemapStyle; label: string }[] = [
 
 function createUserLocationArrowIcon(
   headingDeg: number,
-  isSimulating: boolean
+  isActiveWalk: boolean,
+  isApproximateLocation: boolean
 ): L.DivIcon {
-  const haloBg = isSimulating
+  const haloBg = isApproximateLocation
+    ? 'rgba(245,158,11,0.22)'
+    : isActiveWalk
     ? 'rgba(37,99,235,0.24)'
     : 'rgba(59,130,246,0.18)';
-  const haloBorder = isSimulating
+  const haloBorder = isApproximateLocation
+    ? 'rgba(217,119,6,0.65)'
+    : isActiveWalk
     ? 'rgba(37,99,235,0.5)'
     : 'rgba(59,130,246,0.34)';
   return L.divIcon({
@@ -238,6 +244,7 @@ export function CartoNavigationMap({
   destinationPoint,
   detourPoint,
   userLocation,
+  isApproximateLocation,
   userHeading,
   gpsAccuracyMeters,
   isActiveWalk,
@@ -545,11 +552,14 @@ export function CartoNavigationMap({
     if (
       userLocation &&
       gpsAccuracyMeters &&
-      gpsAccuracyMeters > 20 &&
+      (gpsAccuracyMeters > 20 || isApproximateLocation) &&
       !isSimulating
     ) {
-      const clampedRadius = Math.min(500, gpsAccuracyMeters);
-      const isCoarse = gpsAccuracyMeters > 70;
+      const clampedRadius = Math.min(
+        5000,
+        Math.max(gpsAccuracyMeters, isApproximateLocation ? 50 : 0)
+      );
+      const isCoarse = isApproximateLocation || gpsAccuracyMeters > 70;
       if (!accuracyCircleRef.current) {
         accuracyCircleRef.current = L.circle(
           [userLocation.lat, userLocation.lng],
@@ -581,7 +591,11 @@ export function CartoNavigationMap({
 
     if (!userMarkerRef.current) {
       userMarkerRef.current = L.marker([displayLoc.lat, displayLoc.lng], {
-        icon: createUserLocationArrowIcon(userHeading, isActiveWalk),
+        icon: createUserLocationArrowIcon(
+          userHeading,
+          isActiveWalk,
+          isApproximateLocation
+        ),
         zIndexOffset: 950,
         interactive: false,
         keyboard: false,
@@ -595,15 +609,27 @@ export function CartoNavigationMap({
         svg.style.transform = `rotate(${Math.round(userHeading)}deg)`;
       } else {
         userMarkerRef.current.setIcon(
-          createUserLocationArrowIcon(userHeading, isActiveWalk)
+          createUserLocationArrowIcon(
+            userHeading,
+            isActiveWalk,
+            isApproximateLocation
+          )
         );
       }
       if (halo) {
         halo.style.background = isActiveWalk
-          ? 'rgba(37,99,235,0.24)'
+          ? isApproximateLocation
+            ? 'rgba(245,158,11,0.22)'
+            : 'rgba(37,99,235,0.24)'
+          : isApproximateLocation
+          ? 'rgba(245,158,11,0.22)'
           : 'rgba(59,130,246,0.18)';
         halo.style.borderColor = isActiveWalk
-          ? 'rgba(37,99,235,0.5)'
+          ? isApproximateLocation
+            ? 'rgba(217,119,6,0.65)'
+            : 'rgba(37,99,235,0.5)'
+          : isApproximateLocation
+          ? 'rgba(217,119,6,0.65)'
           : 'rgba(59,130,246,0.34)';
       }
     }
@@ -613,7 +639,9 @@ export function CartoNavigationMap({
       if (!wasFollowingRef.current) {
         map.setView(
           [userLocation.lat, userLocation.lng],
-          Math.max(map.getZoom(), 17),
+          isApproximateLocation
+            ? Math.min(map.getZoom(), 13)
+            : Math.max(map.getZoom(), 17),
           { animate: true }
         );
       } else {
@@ -625,6 +653,7 @@ export function CartoNavigationMap({
     wasFollowingRef.current = shouldFollow;
   }, [
     userLocation,
+    isApproximateLocation,
     userHeading,
     gpsAccuracyMeters,
     isActiveWalk,
