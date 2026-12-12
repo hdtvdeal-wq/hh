@@ -159,6 +159,15 @@ export function useLiveNavigation({
       const now = Date.now();
       const fixAgeMs = now - lastFixTimeRef.current;
 
+      if (
+        isCoarseBackup &&
+        prevGpsRef.current &&
+        fixAgeMs < 30000 &&
+        accuracy > Math.max(45, lastAccuracyRef.current * 1.5)
+      ) {
+        return;
+      }
+
       // Reject coarse fallback or noisy cell-tower jumps when we already have a sharp GPS fix
       if (
         prevGpsRef.current &&
@@ -319,6 +328,10 @@ export function useLiveNavigation({
           navigator.geolocation.getCurrentPosition(
             (pos) => handlePositionUpdate(pos, true),
             (fallbackErr) => {
+              if (prevGpsRef.current) {
+                setIsLocating(false);
+                return;
+              }
               setIsLocating(false);
               anchorOnNextFixRef.current = false;
               if (fallbackErr.code === fallbackErr.PERMISSION_DENIED) {
