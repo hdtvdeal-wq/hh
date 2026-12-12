@@ -1,0 +1,26 @@
+{
+  "id": "./",
+  "name": "Crosswalk — City Decision Navigation",
+  "short_name": "Crosswalk",
+  "description": "Mobile-first walking navigation with live location and route guidance.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f1f5f9",
+  "theme_color": "#2563eb",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "./icons/crosswalk-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/crosswalk-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
