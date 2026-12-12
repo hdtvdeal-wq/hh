@@ -82,6 +82,7 @@ export function useLiveNavigation({
   const [geoError, setGeoError] = useState<string | null>(null);
 
   const watchIdRef = useRef<number | null>(null);
+  const coarseWatchIdRef = useRef<number | null>(null);
   const fallbackTimerRef = useRef<number | null>(null);
   const refineTimerRef = useRef<number | null>(null);
   const refineAttemptsRef = useRef<number>(0);
@@ -128,6 +129,10 @@ export function useLiveNavigation({
     if (watchIdRef.current !== null && 'geolocation' in navigator) {
       navigator.geolocation.clearWatch(watchIdRef.current);
       watchIdRef.current = null;
+    }
+    if (coarseWatchIdRef.current !== null && 'geolocation' in navigator) {
+      navigator.geolocation.clearWatch(coarseWatchIdRef.current);
+      coarseWatchIdRef.current = null;
     }
   }, []);
 
@@ -193,6 +198,10 @@ export function useLiveNavigation({
       prevGpsRef.current = nextLoc;
       lastFixTimeRef.current = now;
       lastAccuracyRef.current = accuracy;
+      if (accuracy <= 40 && coarseWatchIdRef.current !== null) {
+        navigator.geolocation.clearWatch(coarseWatchIdRef.current);
+        coarseWatchIdRef.current = null;
+      }
 
       setIsLocating(false);
       setGpsLocation(nextLoc);
@@ -270,10 +279,24 @@ export function useLiveNavigation({
     stopWatch();
     refineAttemptsRef.current = 0;
 
+    const startCoarseBackupWatch = () => {
+      if (coarseWatchIdRef.current !== null) return;
+      coarseWatchIdRef.current = navigator.geolocation.watchPosition(
+        (pos) => handlePositionUpdate(pos, true),
+        (err) => {
+          if (err.code === err.PERMISSION_DENIED) {
+            handlePermissionDenied(err);
+          }
+        },
+        { enableHighAccuracy: false, maximumAge: 30000, timeout: 30000 }
+      );
+    };
+
     // Wait 6s for hardware GPS lock before requesting a non-blocking coarse backup fix
     // so phones don't prematurely lock onto a cached Wi-Fi storefront nearby.
     fallbackTimerRef.current = window.setTimeout(() => {
       if (prevGpsRef.current) return;
+      startCoarseBackupWatch();
       navigator.geolocation.getCurrentPosition(
         (pos) => handlePositionUpdate(pos, true),
         () => {
@@ -292,6 +315,7 @@ export function useLiveNavigation({
         }
 
         if (!prevGpsRef.current) {
+          startCoarseBackupWatch();
           navigator.geolocation.getCurrentPosition(
             (pos) => handlePositionUpdate(pos, true),
             (fallbackErr) => {
