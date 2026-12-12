@@ -222,11 +222,7 @@ export default function App() {
     setPinMode('destination');
     setCoarseNoticeDismissed(false);
     simulation.stopSimulation();
-    if (liveNav.gpsAccuracyMeters && liveNav.gpsAccuracyMeters > 45) {
-      liveNav.refreshGps(true);
-    } else {
-      liveNav.locateUser(true);
-    }
+    liveNav.refreshGps(true);
   }, [liveNav, simulation]);
 
   const handleRefreshGps = useCallback(() => {

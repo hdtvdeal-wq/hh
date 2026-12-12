@@ -389,6 +389,9 @@ export function useLiveNavigation({
           prevGpsRef.current = null;
           lastAccuracyRef.current = Number.POSITIVE_INFINITY;
           anchoredAccuracyRef.current = null;
+          setGpsLocation(null);
+          setGpsAccuracyMeters(null);
+          setGpsHeading(null);
         }
         setIsLocating(true);
         startHighAccuracyWatch();
