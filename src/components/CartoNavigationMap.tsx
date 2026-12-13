@@ -378,11 +378,24 @@ function addMapDataLayers(map: MapLibreMap): void {
           ],
           'fill-extrusion-opacity': 0.78,
         },
+        layout: { visibility: 'none' },
       },
       map.getLayer('crosswalk-route-alternatives')
         ? 'crosswalk-route-alternatives'
         : firstSymbolLayer
     );
+  }
+}
+
+function setBuildingLayerVisibility(map: MapLibreMap, visible: boolean): void {
+  for (const layer of map.getStyle().layers) {
+    if (layer.type === 'fill-extrusion' && layer['source-layer'] === 'building') {
+      map.setLayoutProperty(
+        layer.id,
+        'visibility',
+        visible ? 'visible' : 'none'
+      );
+    }
   }
 }
 
@@ -527,7 +540,6 @@ export function CartoNavigationMap({
       styleLoadedRef.current = true;
       addMapDataLayers(map);
       setStyleVersion((version) => version + 1);
-      if (is3d) map.setPitch(55);
     });
 
     mapRef.current = map;
@@ -557,7 +569,9 @@ export function CartoNavigationMap({
 
   useEffect(() => {
     const map = mapRef.current;
-    if (map) map.easeTo({ pitch: is3d ? 55 : 0, duration: 650 });
+    if (!map || !styleLoadedRef.current) return;
+    setBuildingLayerVisibility(map, is3d);
+    map.easeTo({ pitch: is3d ? 55 : 0, duration: 650 });
   }, [is3d, styleVersion]);
 
   useEffect(() => {
