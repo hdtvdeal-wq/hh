@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import L from 'leaflet';
+import {
+  Map as MapLibre,
+  Marker,
+  Popup,
+  type GeoJSONSource,
+  type Map as MapLibreMap,
+  type Marker as MapLibreMarker,
+} from 'maplibre-gl';
 import { LocateFixed, Maximize2, Settings2 } from 'lucide-react';
 import type {
   CartoBasemapStyle,
@@ -40,33 +47,43 @@ interface CartoNavigationMapProps {
   isLocating: boolean;
 }
 
-const TILE_URLS: Record<CartoBasemapStyle, string> = {
-  osm: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-  voyager:
-    'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-  light_all: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-  dark_all: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-};
-
-const TILE_SUBDOMAINS: Record<CartoBasemapStyle, string> = {
-  osm: 'abc',
-  voyager: 'abcd',
-  light_all: 'abcd',
-  dark_all: 'abcd',
+const MAP_STYLES: Record<CartoBasemapStyle, string> = {
+  osm: 'https://tiles.openfreemap.org/styles/liberty',
+  voyager: 'https://tiles.openfreemap.org/styles/bright',
+  light_all: 'https://tiles.openfreemap.org/styles/positron',
+  dark_all: 'https://tiles.openfreemap.org/styles/dark',
 };
 
 const TILE_STYLES: { id: CartoBasemapStyle; label: string }[] = [
-  { id: 'osm', label: 'OSM' },
-  { id: 'voyager', label: 'Voyager' },
-  { id: 'light_all', label: 'Light' },
+  { id: 'osm', label: 'Liberty' },
+  { id: 'voyager', label: 'Bright' },
+  { id: 'light_all', label: 'Positron' },
   { id: 'dark_all', label: 'Dark' },
 ];
+
+interface MapMarkerIcon {
+  html: string;
+  width: number;
+  height: number;
+  anchorX: number;
+  anchorY: number;
+}
+
+function createMapIcon(
+  html: string,
+  width: number,
+  height: number,
+  anchorX = width / 2,
+  anchorY = height / 2
+): MapMarkerIcon {
+  return { html, width, height, anchorX, anchorY };
+}
 
 function createUserLocationArrowIcon(
   headingDeg: number,
   isActiveWalk: boolean,
   isApproximateLocation: boolean
-): L.DivIcon {
+): MapMarkerIcon {
   const haloBg = isApproximateLocation
     ? 'rgba(245,158,11,0.22)'
     : isActiveWalk
@@ -77,86 +94,81 @@ function createUserLocationArrowIcon(
     : isActiveWalk
     ? 'rgba(37,99,235,0.5)'
     : 'rgba(59,130,246,0.34)';
-  return L.divIcon({
-    className: '',
-    iconSize: [54, 54],
-    iconAnchor: [27, 27],
-    html: `<div data-user-halo="true" style="width:54px;height:54px;border-radius:9999px;background:${haloBg};border:1.5px solid ${haloBorder};display:flex;align-items:center;justify-content:center;"><div style="width:34px;height:34px;border-radius:9999px;background:#ffffff;box-shadow:0 3px 12px rgba(15,23,42,0.28);display:flex;align-items:center;justify-content:center;"><svg data-user-arrow="true" width="19" height="19" viewBox="0 0 24 24" style="transform:rotate(${Math.round(
+  return createMapIcon(
+    `<div data-user-halo="true" style="width:54px;height:54px;border-radius:9999px;background:${haloBg};border:1.5px solid ${haloBorder};display:flex;align-items:center;justify-content:center;"><div style="width:34px;height:34px;border-radius:9999px;background:#ffffff;box-shadow:0 3px 12px rgba(15,23,42,0.28);display:flex;align-items:center;justify-content:center;"><svg data-user-arrow="true" width="19" height="19" viewBox="0 0 24 24" style="transform:rotate(${Math.round(
       headingDeg
     )}deg);display:block;will-change:transform;" aria-hidden="true"><path d="M12 2L20.5 20L12 16L3.5 20Z" fill="#2563EB"/></svg></div></div>`,
-  });
+    54,
+    54
+  );
 }
 
-function createOriginDotIcon(): L.DivIcon {
-  return L.divIcon({
-    className: '',
-    iconSize: [14, 14],
-    iconAnchor: [7, 7],
-    html: `<div style="width:14px;height:14px;border-radius:9999px;background:#1E40AF;border:2.5px solid #ffffff;box-shadow:0 1px 4px rgba(15,23,42,0.35);"></div>`,
-  });
+function createOriginDotIcon(): MapMarkerIcon {
+  return createMapIcon(
+    `<div style="width:14px;height:14px;border-radius:9999px;background:#1E40AF;border:2.5px solid #ffffff;box-shadow:0 1px 4px rgba(15,23,42,0.35);"></div>`,
+    14,
+    14
+  );
 }
 
-function createDestinationDotPinIcon(): L.DivIcon {
-  return L.divIcon({
-    className: '',
-    iconSize: [38, 44],
-    iconAnchor: [19, 34],
-    html: `<div style="position:relative;width:38px;height:44px;display:flex;align-items:flex-end;justify-content:center;"><div style="position:absolute;bottom:0;width:30px;height:30px;border-radius:9999px;background:rgba(239,68,68,0.24);"></div><div style="position:absolute;bottom:8px;width:14px;height:14px;border-radius:9999px;background:#EF4444;border:2.5px solid #ffffff;box-shadow:0 2px 6px rgba(15,23,42,0.32);"></div><div style="position:absolute;top:2px;width:13px;height:13px;border-radius:9999px;background:#EF4444;border:2px solid #ffffff;box-shadow:0 1px 4px rgba(15,23,42,0.28);"></div><div style="position:absolute;top:14px;width:2.5px;height:14px;background:#B91C1C;border-radius:2px;"></div></div>`,
-  });
+function createDestinationDotPinIcon(): MapMarkerIcon {
+  return createMapIcon(
+    `<div style="position:relative;width:38px;height:44px;display:flex;align-items:flex-end;justify-content:center;"><div style="position:absolute;bottom:0;width:30px;height:30px;border-radius:9999px;background:rgba(239,68,68,0.24);"></div><div style="position:absolute;bottom:8px;width:14px;height:14px;border-radius:9999px;background:#EF4444;border:2.5px solid #ffffff;box-shadow:0 2px 6px rgba(15,23,42,0.32);"></div><div style="position:absolute;top:2px;width:13px;height:13px;border-radius:9999px;background:#EF4444;border:2px solid #ffffff;box-shadow:0 1px 4px rgba(15,23,42,0.28);"></div><div style="position:absolute;top:14px;width:2.5px;height:14px;background:#B91C1C;border-radius:2px;"></div></div>`,
+    38,
+    44,
+    19,
+    34
+  );
 }
 
-function createDetourPinIcon(): L.DivIcon {
-  return L.divIcon({
-    className: '',
-    iconSize: [28, 28],
-    iconAnchor: [14, 14],
-    html: `<div style="width:28px;height:28px;border-radius:9999px;background:#0D9488;color:#ffffff;border:2.5px solid #ffffff;box-shadow:0 2px 8px rgba(15,23,42,0.3);display:flex;align-items:center;justify-content:center;font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;font-weight:800;">+</div>`,
-  });
+function createDetourPinIcon(): MapMarkerIcon {
+  return createMapIcon(
+    `<div style="width:28px;height:28px;border-radius:9999px;background:#0D9488;color:#ffffff;border:2.5px solid #ffffff;box-shadow:0 2px 8px rgba(15,23,42,0.3);display:flex;align-items:center;justify-content:center;font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;font-weight:800;">+</div>`,
+    28,
+    28
+  );
 }
 
 function createInlineRouteChevronIcon(
   headingDeg: number,
   isHighlighted: boolean
-): L.DivIcon {
+): MapMarkerIcon {
   const stroke = isHighlighted ? '#FDE047' : '#FFFFFF';
-  return L.divIcon({
-    className: '',
-    iconSize: [16, 16],
-    iconAnchor: [8, 8],
-    html: `<div style="width:16px;height:16px;display:flex;align-items:center;justify-content:center;pointer-events:none;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" style="transform:rotate(${Math.round(
+  return createMapIcon(
+    `<div style="width:16px;height:16px;display:flex;align-items:center;justify-content:center;pointer-events:none;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" style="transform:rotate(${Math.round(
       headingDeg
     )}deg);display:block;filter:drop-shadow(0 1px 1px rgba(15,23,42,0.35));" aria-hidden="true"><path d="M6 15L12 8.5L18 15" stroke="${stroke}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`,
-  });
+    16,
+    16
+  );
 }
 
 function createTurnCornerIcon(
   headingDeg: number,
   isActive: boolean
-): L.DivIcon {
+): MapMarkerIcon {
   const size = isActive ? 30 : 20;
   const bg = isActive ? '#0D9488' : '#FFFFFF';
   const border = isActive ? '#FFFFFF' : '#1D4ED8';
   const arrowFill = isActive ? '#FFFFFF' : '#1D4ED8';
   const svgSize = isActive ? 15 : 10;
-  return L.divIcon({
-    className: '',
-    iconSize: [size, size],
-    iconAnchor: [size / 2, size / 2],
-    html: `<div style="width:${size}px;height:${size}px;border-radius:9999px;background:${bg};border:2px solid ${border};box-shadow:0 2px 6px rgba(15,23,42,0.28);display:flex;align-items:center;justify-content:center;cursor:pointer;"><svg width="${svgSize}" height="${svgSize}" viewBox="0 0 24 24" style="transform:rotate(${Math.round(
+  return createMapIcon(
+    `<div style="width:${size}px;height:${size}px;border-radius:9999px;background:${bg};border:2px solid ${border};box-shadow:0 2px 6px rgba(15,23,42,0.28);display:flex;align-items:center;justify-content:center;cursor:pointer;"><svg width="${svgSize}" height="${svgSize}" viewBox="0 0 24 24" style="transform:rotate(${Math.round(
       headingDeg
     )}deg);display:block;" aria-hidden="true"><path d="M12 2.5L19.5 19.5L12 15.5L4.5 19.5Z" fill="${arrowFill}"/></svg></div>`,
-  });
+    size,
+    size
+  );
 }
 
-function createLandmarkIcon(kind: CornerAnchor['kind']): L.DivIcon {
+function createLandmarkIcon(kind: CornerAnchor['kind']): MapMarkerIcon {
   const color =
     kind === 'transit' ? '#1D4ED8' : kind === 'landmark' ? '#0D9488' : '#0F172A';
-  return L.divIcon({
-    className: '',
-    iconSize: [14, 14],
-    iconAnchor: [7, 7],
-    html: `<div style="width:14px;height:14px;border-radius:9999px;background:${color};border:2px solid #FFFFFF;box-shadow:0 1px 4px rgba(15,23,42,0.35);"></div>`,
-  });
+  return createMapIcon(
+    `<div style="width:14px;height:14px;border-radius:9999px;background:${color};border:2px solid #FFFFFF;box-shadow:0 1px 4px rgba(15,23,42,0.35);"></div>`,
+    14,
+    14
+  );
 }
 
 function buildAnchorPopupContent(anchor: CornerAnchor): HTMLElement {
@@ -238,6 +250,202 @@ function samplePathArrows(
   return results;
 }
 
+function addMapDataLayers(map: MapLibreMap): void {
+  const firstSymbolLayer = map
+    .getStyle()
+    .layers.find((layer) => layer.type === 'symbol')?.id;
+
+  if (!map.getSource('crosswalk-routes')) {
+    map.addSource('crosswalk-routes', {
+      type: 'geojson',
+      data: { type: 'FeatureCollection', features: [] },
+    });
+    map.addLayer(
+      {
+        id: 'crosswalk-route-alternatives',
+        type: 'line',
+        source: 'crosswalk-routes',
+        filter: ['==', ['get', 'kind'], 'alternative'],
+        paint: {
+          'line-color': '#94A3B8',
+          'line-width': 5,
+          'line-opacity': 0.55,
+          'line-dasharray': [2, 2.5],
+        },
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+      },
+      firstSymbolLayer
+    );
+    map.addLayer(
+      {
+        id: 'crosswalk-route-casing',
+        type: 'line',
+        source: 'crosswalk-routes',
+        filter: ['==', ['get', 'kind'], 'route'],
+        paint: {
+          'line-color': '#1E40AF',
+          'line-width': 10,
+          'line-opacity': 0.9,
+        },
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+      },
+      firstSymbolLayer
+    );
+    map.addLayer(
+      {
+        id: 'crosswalk-route',
+        type: 'line',
+        source: 'crosswalk-routes',
+        filter: ['==', ['get', 'kind'], 'route'],
+        paint: { 'line-color': '#2563EB', 'line-width': 7 },
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+      },
+      firstSymbolLayer
+    );
+    map.addLayer(
+      {
+        id: 'crosswalk-route-active',
+        type: 'line',
+        source: 'crosswalk-routes',
+        filter: ['==', ['get', 'kind'], 'active'],
+        paint: { 'line-color': '#0D9488', 'line-width': 7 },
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+      },
+      firstSymbolLayer
+    );
+  }
+
+  if (!map.getSource('crosswalk-accuracy')) {
+    map.addSource('crosswalk-accuracy', {
+      type: 'geojson',
+      data: { type: 'FeatureCollection', features: [] },
+    });
+    map.addLayer(
+      {
+        id: 'crosswalk-accuracy-fill',
+        type: 'fill',
+        source: 'crosswalk-accuracy',
+        paint: {
+          'fill-color': '#F59E0B',
+          'fill-opacity': 0.12,
+        },
+      },
+      firstSymbolLayer
+    );
+    map.addLayer(
+      {
+        id: 'crosswalk-accuracy-outline',
+        type: 'line',
+        source: 'crosswalk-accuracy',
+        paint: {
+          'line-color': '#D97706',
+          'line-width': 1,
+          'line-opacity': 0.45,
+        },
+      },
+      firstSymbolLayer
+    );
+  }
+
+  const style = map.getStyle();
+  const hasBuildingExtrusions = style.layers.some(
+    (layer) => layer.type === 'fill-extrusion' && layer['source-layer'] === 'building'
+  );
+  const vectorSourceId = Object.entries(style.sources).find(
+    ([, source]) => source.type === 'vector'
+  )?.[0];
+  if (!hasBuildingExtrusions && vectorSourceId) {
+    map.addLayer(
+      {
+        id: 'crosswalk-3d-buildings',
+        type: 'fill-extrusion',
+        source: vectorSourceId,
+        'source-layer': 'building',
+        minzoom: 13,
+        paint: {
+          'fill-extrusion-color': '#CBD5E1',
+          'fill-extrusion-height': [
+            'coalesce',
+            ['to-number', ['get', 'render_height']],
+            ['to-number', ['get', 'height']],
+            8,
+          ],
+          'fill-extrusion-base': [
+            'coalesce',
+            ['to-number', ['get', 'render_min_height']],
+            ['to-number', ['get', 'min_height']],
+            0,
+          ],
+          'fill-extrusion-opacity': 0.78,
+        },
+      },
+      map.getLayer('crosswalk-route-alternatives')
+        ? 'crosswalk-route-alternatives'
+        : firstSymbolLayer
+    );
+  }
+}
+
+function createAccuracyPolygon(
+  location: LatLngPoint,
+  radiusMeters: number
+): string {
+  const coordinates: [number, number][] = [];
+  const earthRadiusMeters = 6_371_000;
+  const latitudeRadians = (location.lat * Math.PI) / 180;
+  const angularDistance = radiusMeters / earthRadiusMeters;
+  for (let index = 0; index <= 64; index++) {
+    const bearing = (index / 64) * 2 * Math.PI;
+    const latitude = Math.asin(
+      Math.sin(latitudeRadians) * Math.cos(angularDistance) +
+        Math.cos(latitudeRadians) * Math.sin(angularDistance) * Math.cos(bearing)
+    );
+    const longitude =
+      (location.lng * Math.PI) / 180 +
+      Math.atan2(
+        Math.sin(bearing) * Math.sin(angularDistance) * Math.cos(latitudeRadians),
+        Math.cos(angularDistance) -
+          Math.sin(latitudeRadians) * Math.sin(latitude)
+      );
+    coordinates.push([(longitude * 180) / Math.PI, (latitude * 180) / Math.PI]);
+  }
+  return JSON.stringify({
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties: {},
+        geometry: { type: 'Polygon', coordinates: [coordinates] },
+      },
+    ],
+  });
+}
+
+function addIconMarker(
+  map: MapLibreMap,
+  point: LatLngPoint,
+  icon: MapMarkerIcon,
+  title: string,
+  onClick?: () => void
+): MapLibreMarker {
+  const element = document.createElement('div');
+  element.setAttribute('aria-label', title);
+  element.title = title;
+  element.innerHTML = icon.html;
+  const marker = new Marker({
+    element,
+    anchor: 'center',
+    offset: [icon.width / 2 - icon.anchorX, icon.height / 2 - icon.anchorY],
+  }).setLngLat([point.lng, point.lat]);
+  if (onClick) {
+    element.addEventListener('click', (event) => {
+      event.stopPropagation();
+      onClick();
+    });
+  }
+  return marker.addTo(map);
+}
+
 export function CartoNavigationMap({
   city,
   originPoint,
@@ -265,18 +473,19 @@ export function CartoNavigationMap({
   isLocating,
 }: CartoNavigationMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
-  const routeLayerRef = useRef<L.LayerGroup | null>(null);
-  const markersLayerRef = useRef<L.LayerGroup | null>(null);
-  const userMarkerRef = useRef<L.Marker | null>(null);
-  const accuracyCircleRef = useRef<L.Circle | null>(null);
+  const mapRef = useRef<MapLibreMap | null>(null);
+  const markersRef = useRef<MapLibreMarker[]>([]);
+  const userMarkerRef = useRef<MapLibreMarker | null>(null);
+  const styleLoadedRef = useRef(false);
+  const activeStyleRef = useRef<CartoBasemapStyle>('osm');
   const lastFittedCityIdRef = useRef<string | null>(null);
   const lastFitNonceRef = useRef<number>(-1);
   const wasFollowingRef = useRef<boolean>(false);
   const onDropDestinationRef = useRef(onDropDestination);
   const onUserPanMapRef = useRef(onUserPanMap);
   const isFollowingUserRef = useRef(isFollowingUser);
+  const [is3d, setIs3d] = useState(false);
+  const [styleVersion, setStyleVersion] = useState(0);
   useEffect(() => {
     onDropDestinationRef.current = onDropDestination;
     onUserPanMapRef.current = onUserPanMap;
@@ -285,35 +494,26 @@ export function CartoNavigationMap({
 
   const [basemapStyle, setBasemapStyle] = useState<CartoBasemapStyle>('osm');
 
-  // Initialize Leaflet map centered on New York City
+  // Initialize a MapLibre vector map with OpenFreeMap styles.
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
 
-    const map = L.map(el, {
-      center: [city.center.lat, city.center.lng],
+    const map = new MapLibre({
+      container: el,
+      style: MAP_STYLES.osm,
+      center: [city.center.lng, city.center.lat],
       zoom: city.defaultZoom,
-      zoomControl: false,
-      attributionControl: false,
+      pitch: 0,
+      attributionControl: { compact: true },
+      maplibreLogo: false,
     });
 
-    L.control.attribution({ position: 'topright', prefix: false }).addTo(map);
-
-    const tileLayer = L.tileLayer(TILE_URLS.osm, {
-      subdomains: TILE_SUBDOMAINS.osm,
-      maxZoom: 19,
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',
-    }).addTo(map);
-
-    const routeLayer = L.layerGroup().addTo(map);
-    const markersLayer = L.layerGroup().addTo(map);
-
     // Tap-to-drop red destination dot pin on map
-    map.on('click', (e: L.LeafletMouseEvent) => {
+    map.on('click', (e) => {
       onDropDestinationRef.current({
-        lat: e.latlng.lat,
-        lng: e.latlng.lng,
+        lat: e.lngLat.lat,
+        lng: e.lngLat.lng,
       });
     });
 
@@ -323,56 +523,52 @@ export function CartoNavigationMap({
         onUserPanMapRef.current();
       }
     });
+    map.on('style.load', () => {
+      styleLoadedRef.current = true;
+      addMapDataLayers(map);
+      setStyleVersion((version) => version + 1);
+      if (is3d) map.setPitch(55);
+    });
 
     mapRef.current = map;
-    tileLayerRef.current = tileLayer;
-    routeLayerRef.current = routeLayer;
-    markersLayerRef.current = markersLayer;
     lastFittedCityIdRef.current = city.id;
 
-    const resizeObserver = new ResizeObserver(() => {
-      map.invalidateSize({ animate: false });
-    });
+    const resizeObserver = new ResizeObserver(() => map.resize());
     resizeObserver.observe(el);
 
     return () => {
       resizeObserver.disconnect();
+      styleLoadedRef.current = false;
+      markersRef.current = [];
+      userMarkerRef.current = null;
       map.remove();
       mapRef.current = null;
-      tileLayerRef.current = null;
-      routeLayerRef.current = null;
-      markersLayerRef.current = null;
-      userMarkerRef.current = null;
-      accuracyCircleRef.current = null;
     };
   }, []);
 
-  // Switch tile layer URL when basemapStyle changes
+  // Swap OpenFreeMap vector styles without replacing map controls or overlays.
   useEffect(() => {
     const map = mapRef.current;
-    const oldLayer = tileLayerRef.current;
-    if (!map || !oldLayer) return;
-
-    map.removeLayer(oldLayer);
-    const nextLayer = L.tileLayer(TILE_URLS[basemapStyle], {
-      subdomains: TILE_SUBDOMAINS[basemapStyle],
-      maxZoom: basemapStyle === 'osm' ? 19 : 20,
-      attribution:
-        basemapStyle === 'osm'
-          ? '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors'
-          : '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OSM</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener noreferrer">CARTO</a>',
-    }).addTo(map);
-    nextLayer.bringToBack();
-    tileLayerRef.current = nextLayer;
+    if (!map || activeStyleRef.current === basemapStyle) return;
+    activeStyleRef.current = basemapStyle;
+    styleLoadedRef.current = false;
+    map.setStyle(MAP_STYLES[basemapStyle]);
   }, [basemapStyle]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map) map.easeTo({ pitch: is3d ? 55 : 0, duration: 650 });
+  }, [is3d, styleVersion]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     if (lastFittedCityIdRef.current !== city.id && fullPath.length === 0) {
       lastFittedCityIdRef.current = city.id;
-      map.setView([city.center.lat, city.center.lng], city.defaultZoom, {
-        animate: true,
+      map.flyTo({
+        center: [city.center.lng, city.center.lat],
+        zoom: city.defaultZoom,
+        duration: 800,
       });
     }
   }, [city.id, city.center.lat, city.center.lng, city.defaultZoom, fullPath.length]);
@@ -380,59 +576,68 @@ export function CartoNavigationMap({
   // Draw route polylines, inline directional chevrons, turn pins, landmarks, and destination pin
   useEffect(() => {
     const map = mapRef.current;
-    const routeLayer = routeLayerRef.current;
-    const markersLayer = markersLayerRef.current;
-    if (!map || !routeLayer || !markersLayer) return;
+    if (!map || !styleLoadedRef.current) return;
 
-    routeLayer.clearLayers();
-    markersLayer.clearLayers();
+    const routeSource = map.getSource('crosswalk-routes') as
+      | GeoJSONSource
+      | undefined;
+    if (!routeSource) return;
+
+    const routeFeatures: {
+      type: 'Feature';
+      properties: { kind: string };
+      geometry: {
+        type: 'LineString';
+        coordinates: [number, number][];
+      };
+    }[] = [];
 
     for (const alt of alternativePaths) {
       if (alt.length < 2) continue;
-      L.polyline(
-        alt.map((p) => [p.lat, p.lng] as [number, number]),
-        {
-          color: '#94A3B8',
-          weight: 5,
-          opacity: 0.55,
-          dashArray: '6 8',
-        }
-      ).addTo(routeLayer);
+      routeFeatures.push({
+        type: 'Feature',
+        properties: { kind: 'alternative' },
+        geometry: {
+          type: 'LineString',
+          coordinates: alt.map((point) => [point.lng, point.lat]),
+        },
+      });
     }
 
     if (fullPath.length >= 2) {
-      const latLngs = fullPath.map((p) => [p.lat, p.lng] as [number, number]);
-      L.polyline(latLngs, {
-        color: '#1E40AF',
-        weight: 10,
-        opacity: 0.9,
-        lineCap: 'round',
-        lineJoin: 'round',
-      }).addTo(routeLayer);
-
-      L.polyline(latLngs, {
-        color: '#2563EB',
-        weight: 7,
-        opacity: 1,
-        lineCap: 'round',
-        lineJoin: 'round',
-      }).addTo(routeLayer);
+      routeFeatures.push({
+        type: 'Feature',
+        properties: { kind: 'route' },
+        geometry: {
+          type: 'LineString',
+          coordinates: fullPath.map((point) => [point.lng, point.lat]),
+        },
+      });
     }
 
     const activeStep = steps[activeStepIndex] ?? null;
-
     if (activeStep && activeStep.path.length >= 2) {
-      L.polyline(
-        activeStep.path.map((p) => [p.lat, p.lng] as [number, number]),
-        {
-          color: '#0D9488',
-          weight: 7,
-          opacity: 0.95,
-          lineCap: 'round',
-          lineJoin: 'round',
-        }
-      ).addTo(routeLayer);
+      routeFeatures.push({
+        type: 'Feature',
+        properties: { kind: 'active' },
+        geometry: {
+          type: 'LineString',
+          coordinates: activeStep.path.map((point) => [
+            point.lng,
+            point.lat,
+          ]),
+        },
+      });
     }
+    routeSource.setData(
+      JSON.stringify({
+        type: 'FeatureCollection',
+        features: routeFeatures,
+      })
+    );
+
+    markersRef.current.forEach((marker) => marker.remove());
+    markersRef.current = [];
 
     const turnCoords = steps
       .map((s) => s.startLocation)
@@ -451,15 +656,17 @@ export function CartoNavigationMap({
           (pt) => haversineDistanceMeters(pt, arrow.location) < 18
         );
 
-      L.marker([arrow.location.lat, arrow.location.lng], {
-        icon: createInlineRouteChevronIcon(
-          arrow.bearing,
-          Boolean(isOnActiveStep)
-        ),
-        interactive: false,
-        keyboard: false,
-        zIndexOffset: isOnActiveStep ? 350 : 200,
-      }).addTo(markersLayer);
+      markersRef.current.push(
+        addIconMarker(
+          map,
+          arrow.location,
+          createInlineRouteChevronIcon(
+            arrow.bearing,
+            Boolean(isOnActiveStep)
+          ),
+          'Route direction'
+        )
+      );
     }
 
     steps.forEach((step) => {
@@ -470,57 +677,58 @@ export function CartoNavigationMap({
       if (!loc) return;
 
       const isActive = step.index === activeStepIndex;
-      const marker = L.marker([loc.lat, loc.lng], {
-        icon: createTurnCornerIcon(step.headingDegrees ?? 0, isActive),
-        zIndexOffset: isActive ? 700 : 400,
-        title: `${step.index + 1}. ${step.actionTitle}`,
-      });
-      marker.on('click', (e) => {
-        L.DomEvent.stopPropagation(e);
-        onSelectStep(step.index);
-      });
-      marker.addTo(markersLayer);
+      markersRef.current.push(
+        addIconMarker(
+          map,
+          loc,
+          createTurnCornerIcon(step.headingDegrees ?? 0, isActive),
+          `${step.index + 1}. ${step.actionTitle}`,
+          () => onSelectStep(step.index)
+        )
+      );
     });
 
     if (activeStep) {
       activeStep.anchors.forEach((anchor) => {
-        const marker = L.marker([anchor.location.lat, anchor.location.lng], {
-          icon: createLandmarkIcon(anchor.kind),
-          zIndexOffset: 550,
-          title: anchor.displayName,
-        });
-        marker.bindPopup(buildAnchorPopupContent(anchor));
-        marker.on('click', (e) => {
-          L.DomEvent.stopPropagation(e);
-        });
-        marker.addTo(markersLayer);
+        const marker = addIconMarker(
+          map,
+          anchor.location,
+          createLandmarkIcon(anchor.kind),
+          anchor.displayName
+        );
+        marker.setPopup(
+          new Popup({ offset: 10 }).setDOMContent(
+            buildAnchorPopupContent(anchor)
+          )
+        );
+        markersRef.current.push(marker);
       });
     }
 
     if (originPoint) {
-      L.marker([originPoint.lat, originPoint.lng], {
-        icon: createOriginDotIcon(),
-        zIndexOffset: 650,
-        title: 'Route start',
-      }).addTo(markersLayer);
+      markersRef.current.push(
+        addIconMarker(map, originPoint, createOriginDotIcon(), 'Route start')
+      );
     }
 
     if (detourPoint) {
-      L.marker([detourPoint.lat, detourPoint.lng], {
-        icon: createDetourPinIcon(),
-        zIndexOffset: 820,
-        title: 'Detour Stop',
-      }).addTo(markersLayer);
+      markersRef.current.push(
+        addIconMarker(map, detourPoint, createDetourPinIcon(), 'Detour Stop')
+      );
     }
 
     if (destinationPoint) {
-      L.marker([destinationPoint.lat, destinationPoint.lng], {
-        icon: createDestinationDotPinIcon(),
-        zIndexOffset: 850,
-        title: 'Destination',
-      }).addTo(markersLayer);
+      markersRef.current.push(
+        addIconMarker(
+          map,
+          destinationPoint,
+          createDestinationDotPinIcon(),
+          'Destination'
+        )
+      );
     }
   }, [
+    styleVersion,
     fullPath,
     alternativePaths,
     steps,
@@ -534,87 +742,63 @@ export function CartoNavigationMap({
   // Update rotating blue user-location directional arrow smoothly without recreating DOM
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
+    if (!map || !styleLoadedRef.current) return;
 
     const displayLoc = userLocation;
     if (!displayLoc) {
-      if (userMarkerRef.current) {
-        map.removeLayer(userMarkerRef.current);
-        userMarkerRef.current = null;
-      }
-      if (accuracyCircleRef.current) {
-        map.removeLayer(accuracyCircleRef.current);
-        accuracyCircleRef.current = null;
-      }
+      userMarkerRef.current?.remove();
+      userMarkerRef.current = null;
+      const accuracySource = map.getSource('crosswalk-accuracy') as
+        | GeoJSONSource
+        | undefined;
+      accuracySource?.setData(
+        JSON.stringify({ type: 'FeatureCollection', features: [] })
+      );
       return;
     }
 
-    if (
-      userLocation &&
-      gpsAccuracyMeters &&
-      (gpsAccuracyMeters > 20 || isApproximateLocation) &&
-      !isSimulating
-    ) {
-      const clampedRadius = Math.min(
+    const accuracySource = map.getSource('crosswalk-accuracy') as
+      | GeoJSONSource
+      | undefined;
+    if (accuracySource) {
+      const radius = Math.min(
         5000,
-        Math.max(gpsAccuracyMeters, isApproximateLocation ? 50 : 0)
+        Math.max(gpsAccuracyMeters ?? 0, isApproximateLocation ? 50 : 0)
       );
-      const isCoarse = isApproximateLocation || gpsAccuracyMeters > 70;
-      if (!accuracyCircleRef.current) {
-        accuracyCircleRef.current = L.circle(
-          [userLocation.lat, userLocation.lng],
-          {
-            radius: clampedRadius,
-            color: isCoarse ? '#D97706' : '#2563EB',
-            weight: 1,
-            opacity: 0.45,
-            fillColor: isCoarse ? '#F59E0B' : '#3B82F6',
-            fillOpacity: 0.12,
-            interactive: false,
-          }
-        ).addTo(map);
+      if (!isSimulating && radius > 20) {
+        accuracySource.setData(createAccuracyPolygon(userLocation, radius));
       } else {
-        accuracyCircleRef.current.setLatLng([
-          userLocation.lat,
-          userLocation.lng,
-        ]);
-        accuracyCircleRef.current.setRadius(clampedRadius);
-        accuracyCircleRef.current.setStyle({
-          color: isCoarse ? '#D97706' : '#2563EB',
-          fillColor: isCoarse ? '#F59E0B' : '#3B82F6',
-        });
+        accuracySource.setData(
+          JSON.stringify({ type: 'FeatureCollection', features: [] })
+        );
       }
-    } else if (accuracyCircleRef.current) {
-      map.removeLayer(accuracyCircleRef.current);
-      accuracyCircleRef.current = null;
     }
 
     if (!userMarkerRef.current) {
-      userMarkerRef.current = L.marker([displayLoc.lat, displayLoc.lng], {
-        icon: createUserLocationArrowIcon(
+      userMarkerRef.current = addIconMarker(
+        map,
+        displayLoc,
+        createUserLocationArrowIcon(
           userHeading,
           isActiveWalk,
           isApproximateLocation
         ),
-        zIndexOffset: 950,
-        interactive: false,
-        keyboard: false,
-      }).addTo(map);
+        'Your current location'
+      );
     } else {
-      userMarkerRef.current.setLatLng([displayLoc.lat, displayLoc.lng]);
+      userMarkerRef.current.setLngLat([displayLoc.lng, displayLoc.lat]);
       const el = userMarkerRef.current.getElement();
       const svg = el?.querySelector<SVGElement>('[data-user-arrow="true"]');
       const halo = el?.querySelector<HTMLElement>('[data-user-halo="true"]');
       if (svg) {
         svg.style.transform = `rotate(${Math.round(userHeading)}deg)`;
       } else {
-        userMarkerRef.current.setIcon(
-          createUserLocationArrowIcon(
-            userHeading,
-            isActiveWalk,
-            isApproximateLocation
-          )
+        const nextIcon = createUserLocationArrowIcon(
+          userHeading,
+          isActiveWalk,
+          isApproximateLocation
         );
+        el.innerHTML = nextIcon.html;
       }
       if (halo) {
         halo.style.background = isActiveWalk
@@ -637,17 +821,20 @@ export function CartoNavigationMap({
     const shouldFollow = isFollowingUser;
     if (shouldFollow && userLocation) {
       if (!wasFollowingRef.current) {
-        map.setView(
-          [userLocation.lat, userLocation.lng],
-          isApproximateLocation
+        map.flyTo({
+          center: [userLocation.lng, userLocation.lat],
+          zoom: isApproximateLocation
             ? Math.min(map.getZoom(), 13)
             : Math.max(map.getZoom(), 17),
-          { animate: true }
-        );
-      } else {
-        map.panTo([userLocation.lat, userLocation.lng], {
-          animate: !isSimulating,
+          duration: 800,
         });
+      } else {
+        const camera = {
+          center: [userLocation.lng, userLocation.lat] as [number, number],
+          duration: isSimulating ? 0 : 300,
+        };
+        if (isSimulating) map.jumpTo(camera);
+        else map.easeTo(camera);
       }
     }
     wasFollowingRef.current = shouldFollow;
@@ -664,25 +851,42 @@ export function CartoNavigationMap({
   // Fit route with padding for floating top bar & bottom card (skip if actively following user)
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || fitNonce === lastFitNonceRef.current) return;
+    if (!map || !styleLoadedRef.current || fitNonce === lastFitNonceRef.current)
+      return;
     lastFitNonceRef.current = fitNonce;
 
-    const points: [number, number][] = [];
-    fullPath.forEach((p) => points.push([p.lat, p.lng]));
-    if (originPoint) points.push([originPoint.lat, originPoint.lng]);
-    if (detourPoint) points.push([detourPoint.lat, detourPoint.lng]);
-    if (destinationPoint) points.push([destinationPoint.lat, destinationPoint.lng]);
+    const points: [number, number][] = fullPath.map((point) => [
+      point.lng,
+      point.lat,
+    ]);
+    if (originPoint) points.push([originPoint.lng, originPoint.lat]);
+    if (detourPoint) points.push([detourPoint.lng, detourPoint.lat]);
+    if (destinationPoint)
+      points.push([destinationPoint.lng, destinationPoint.lat]);
 
     if (points.length >= 2) {
       const isDesktop = window.innerWidth >= 768;
-      map.fitBounds(L.latLngBounds(points), {
-        paddingTopLeft: isDesktop ? [460, 48] : [36, 130],
-        paddingBottomRight: isDesktop ? [48, 48] : [36, 220],
-        maxZoom: 17,
-      });
+      const west = Math.min(...points.map(([lng]) => lng));
+      const east = Math.max(...points.map(([lng]) => lng));
+      const south = Math.min(...points.map(([, lat]) => lat));
+      const north = Math.max(...points.map(([, lat]) => lat));
+      map.fitBounds(
+        [
+          [west, south],
+          [east, north],
+        ],
+        {
+          padding: isDesktop
+            ? { top: 48, right: 48, bottom: 48, left: 460 }
+            : { top: 130, right: 36, bottom: 220, left: 36 },
+          maxZoom: 17,
+          duration: 650,
+        }
+      );
     }
   }, [
     fitNonce,
+    styleVersion,
     fullPath,
     originPoint,
     detourPoint,
@@ -711,9 +915,10 @@ export function CartoNavigationMap({
     const target = step.startLocation ?? step.endLocation;
     if (!target) return;
 
-    const currentZoom = map.getZoom();
-    map.setView([target.lat, target.lng], Math.max(currentZoom, 16), {
-      animate: true,
+    map.easeTo({
+      center: [target.lng, target.lat],
+      zoom: Math.max(map.getZoom(), 16),
+      duration: 600,
     });
   }, [activeStepIndex, isActiveWalk, isFollowingUser]);
 
@@ -722,14 +927,14 @@ export function CartoNavigationMap({
       <div
         ref={containerRef}
         className="h-full w-full cursor-crosshair"
-        aria-label={`Interactive OpenStreetMap of ${city.name}. Tap anywhere on the map to drop a red destination pin.`}
+        aria-label={`Interactive OpenFreeMap of ${city.name}. Tap anywhere on the map to drop a red destination pin.`}
       />
 
       {/* Right-Edge Floating Map Controls (above bottom sheet & below search on mobile) */}
       <div className="pointer-events-none absolute right-3 top-[116px] sm:top-10 sm:right-4 z-[400] flex flex-col items-end gap-2">
         <div
           role="group"
-          aria-label="Map tile style"
+          aria-label="Map style and view"
           className="pointer-events-auto flex items-center gap-0.5 rounded-full border border-slate-200/80 bg-white/95 p-1 shadow-md backdrop-blur-md"
         >
           {TILE_STYLES.map((style) => {
@@ -749,6 +954,18 @@ export function CartoNavigationMap({
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setIs3d((current) => !current)}
+            aria-pressed={is3d}
+            className={`min-h-[32px] rounded-full px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+              is3d
+                ? 'bg-blue-600 text-white'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            3D
+          </button>
         </div>
 
         <div className="pointer-events-auto flex items-center gap-2">

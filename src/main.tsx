@@ -1,7 +1,11 @@
 import {createRoot} from 'react-dom/client';
-import 'leaflet/dist/leaflet.css';
+import {setWorkerUrl} from 'maplibre-gl';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+import 'maplibre-gl/dist/maplibre-gl.css';
 import App from './App.tsx';
 import './index.css';
+
+setWorkerUrl(maplibreWorkerUrl);
 
 createRoot(document.getElementById('root')!).render(<App />);
 
