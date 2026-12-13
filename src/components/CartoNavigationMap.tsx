@@ -131,16 +131,21 @@ function createDetourPinIcon(): MapMarkerIcon {
 
 function createInlineRouteChevronIcon(
   headingDeg: number,
-  isHighlighted: boolean
+  isHighlighted: boolean,
+  scale: number
 ): MapMarkerIcon {
-  const stroke = isHighlighted ? '#FDE047' : '#FFFFFF';
+  const fill = isHighlighted ? '#FDE047' : '#FFFFFF';
   return createMapIcon(
-    `<div style="width:16px;height:16px;display:flex;align-items:center;justify-content:center;pointer-events:none;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" style="transform:rotate(${Math.round(
+    `<div data-route-arrow="true" style="width:28px;height:28px;border-radius:9999px;background:#1D4ED8;border:2px solid #FFFFFF;box-shadow:0 0 0 2px rgba(37,99,235,0.38),0 2px 7px rgba(15,23,42,0.5);display:flex;align-items:center;justify-content:center;pointer-events:none;transform:scale(${scale});transform-origin:center;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="transform:rotate(${Math.round(
       headingDeg
-    )}deg);display:block;filter:drop-shadow(0 1px 1px rgba(15,23,42,0.35));" aria-hidden="true"><path d="M6 15L12 8.5L18 15" stroke="${stroke}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`,
-    16,
-    16
+    )}deg);display:block;" aria-hidden="true"><path d="M12 2.5L21.5 21.5L12 17L2.5 21.5Z" fill="${fill}"/></svg></div>`,
+    28,
+    28
   );
+}
+
+function routeArrowScale(zoom: number): number {
+  return Math.min(1.45, Math.max(1, 1 + (zoom - 15) * 0.11));
 }
 
 function createTurnCornerIcon(
@@ -278,14 +283,54 @@ function addMapDataLayers(map: MapLibreMap): void {
     );
     map.addLayer(
       {
+        id: 'crosswalk-route-glow',
+        type: 'line',
+        source: 'crosswalk-routes',
+        filter: [
+          'any',
+          ['==', ['get', 'kind'], 'route'],
+          ['==', ['get', 'kind'], 'active'],
+        ],
+        paint: {
+          'line-color': '#3B82F6',
+          'line-width': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            10,
+            14,
+            16,
+            22,
+            20,
+            30,
+          ],
+          'line-opacity': 0.45,
+          'line-blur': 8,
+        },
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+      },
+      firstSymbolLayer
+    );
+    map.addLayer(
+      {
         id: 'crosswalk-route-casing',
         type: 'line',
         source: 'crosswalk-routes',
         filter: ['==', ['get', 'kind'], 'route'],
         paint: {
           'line-color': '#1E40AF',
-          'line-width': 10,
-          'line-opacity': 0.9,
+          'line-width': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            10,
+            7,
+            16,
+            11,
+            20,
+            14,
+          ],
+          'line-opacity': 0.95,
         },
         layout: { 'line-cap': 'round', 'line-join': 'round' },
       },
@@ -297,7 +342,20 @@ function addMapDataLayers(map: MapLibreMap): void {
         type: 'line',
         source: 'crosswalk-routes',
         filter: ['==', ['get', 'kind'], 'route'],
-        paint: { 'line-color': '#2563EB', 'line-width': 7 },
+        paint: {
+          'line-color': '#3B82F6',
+          'line-width': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            10,
+            5,
+            16,
+            8,
+            20,
+            10,
+          ],
+        },
         layout: { 'line-cap': 'round', 'line-join': 'round' },
       },
       firstSymbolLayer
@@ -308,7 +366,20 @@ function addMapDataLayers(map: MapLibreMap): void {
         type: 'line',
         source: 'crosswalk-routes',
         filter: ['==', ['get', 'kind'], 'active'],
-        paint: { 'line-color': '#0D9488', 'line-width': 7 },
+        paint: {
+          'line-color': '#93C5FD',
+          'line-width': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            10,
+            7,
+            16,
+            10,
+            20,
+            12,
+          ],
+        },
         layout: { 'line-cap': 'round', 'line-join': 'round' },
       },
       firstSymbolLayer
@@ -530,6 +601,15 @@ export function CartoNavigationMap({
       });
     });
 
+    map.on('zoom', () => {
+      const scale = routeArrowScale(map.getZoom());
+      el.querySelectorAll<HTMLElement>('[data-route-arrow="true"]').forEach(
+        (arrow) => {
+          arrow.style.transform = `scale(${scale})`;
+        }
+      );
+    });
+
     // Pause follow-cam when the user drags the map manually
     map.on('dragstart', () => {
       if (isFollowingUserRef.current) {
@@ -676,7 +756,8 @@ export function CartoNavigationMap({
           arrow.location,
           createInlineRouteChevronIcon(
             arrow.bearing,
-            Boolean(isOnActiveStep)
+            Boolean(isOnActiveStep),
+            routeArrowScale(map.getZoom())
           ),
           'Route direction'
         )

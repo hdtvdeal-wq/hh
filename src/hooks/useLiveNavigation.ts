@@ -171,7 +171,7 @@ export function useLiveNavigation({
           setGeoError(
             `Only an approximate location is available (±${Math.round(
               accuracy
-            )} m). The map marker is an estimate; wait for a precise GPS fix before starting a live walk.`
+            )} m). The marker is only an estimate; use Search Start or Pick on Map, or wait for a precise fix.`
           );
           if (isWalkingLiveRef.current) {
             setIsWalkingLive(false);
@@ -282,8 +282,8 @@ export function useLiveNavigation({
 
       setGeoError(
         isEmbedded || isPolicyBlock
-          ? 'Location is blocked in this embedded view. Open the published link directly in your browser tab or use Demo Walk.'
-          : 'Location permission was blocked. Enable Precise Location in browser settings or use Demo Walk.'
+          ? 'Location is blocked in this embedded view. Open the published link in your browser, or use Search Start or Pick on Map.'
+          : 'Location permission was blocked. Enable Precise Location, or use Search Start or Pick on Map.'
       );
 
       if (isWalkingLiveRef.current) {
@@ -348,15 +348,15 @@ export function useLiveNavigation({
               anchorOnNextFixRef.current = false;
               if (fallbackErr.code === fallbackErr.PERMISSION_DENIED) {
                 setGeoError(
-                  'Location permission was blocked. Enable Precise Location in browser settings or use Demo Walk.'
+                  'Location permission was blocked. Enable Precise Location, or use Search Start or Pick on Map.'
                 );
               } else if (err.code === err.POSITION_UNAVAILABLE) {
                 setGeoError(
-                  'GPS is unavailable. Check that location services are enabled, then step outside and retry.'
+                  'GPS is unavailable. Check location services, retry, or use Search Start or Pick on Map.'
                 );
               } else {
                 setGeoError(
-                  'Unable to get a GPS lock. Step near a window, set your Start pin on the map, or tap Demo Walk.'
+                  'Unable to get a GPS lock. Retry, search for your start, or use Pick on Map.'
                 );
               }
               if (isWalkingLiveRef.current) {

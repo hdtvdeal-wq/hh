@@ -39,6 +39,7 @@ export default function App() {
   const [pinMode, setPinMode] = useState<'destination' | 'origin'>(
     'destination'
   );
+  const [startSearchRequest, setStartSearchRequest] = useState(0);
   const [coarseNoticeDismissed, setCoarseNoticeDismissed] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
@@ -319,6 +320,7 @@ export default function App() {
         origin={origin}
         destination={destination}
         detour={detour}
+        openStartSearchRequest={startSearchRequest}
         travelMode={travelMode}
         activeCorridorId={activeCorridorId}
         isLocating={liveNav.isLocating}
@@ -449,16 +451,36 @@ export default function App() {
       {pinMode === 'destination' && liveNav.geoError && (
         <div
           role="status"
-          className="pointer-events-auto fixed left-1/2 bottom-[176px] sm:bottom-auto sm:top-28 z-[520] flex w-[92vw] max-w-md -translate-x-1/2 items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white/95 px-3.5 py-2.5 text-xs font-medium text-slate-800 shadow-lg backdrop-blur-md"
+          className="pointer-events-auto fixed left-1/2 bottom-[176px] sm:bottom-auto sm:top-28 z-[520] flex w-[92vw] max-w-md -translate-x-1/2 flex-col gap-2 rounded-2xl border border-slate-200 bg-white/95 px-3.5 py-2.5 text-xs font-medium text-slate-800 shadow-lg backdrop-blur-md"
         >
           <span className="min-w-0 leading-snug">{liveNav.geoError}</span>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
             <button
               type="button"
               onClick={handleRefreshGps}
               className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
             >
               Retry GPS
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                liveNav.clearGeoError();
+                setStartSearchRequest((request) => request + 1);
+              }}
+              className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+            >
+              Search Start
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                liveNav.clearGeoError();
+                setPinMode('origin');
+              }}
+              className="rounded-lg border border-blue-200 bg-blue-50 px-2 py-1.5 text-[11px] font-semibold text-blue-800 hover:bg-blue-100 whitespace-nowrap"
+            >
+              Pick on Map
             </button>
             {engine.steps.length > 0 && (
               <button

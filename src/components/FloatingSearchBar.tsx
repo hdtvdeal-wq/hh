@@ -36,6 +36,7 @@ interface FloatingSearchBarProps {
   origin: RouteEndpoint | null;
   destination: RouteEndpoint | null;
   detour: RouteEndpoint | null;
+  openStartSearchRequest: number;
   travelMode: TravelModeOption;
   activeCorridorId: string | null;
   isLocating: boolean;
@@ -96,6 +97,7 @@ export function FloatingSearchBar({
   origin,
   destination,
   detour,
+  openStartSearchRequest,
   travelMode,
   activeCorridorId,
   isLocating,
@@ -120,6 +122,20 @@ export function FloatingSearchBar({
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (openStartSearchRequest === 0) return;
+    setIsSuggestOpen(false);
+    setActiveDrawer('stops');
+  }, [openStartSearchRequest]);
+
+  useEffect(() => {
+    if (openStartSearchRequest === 0 || activeDrawer !== 'stops') return;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById('drawer-origin-input')?.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeDrawer, openStartSearchRequest]);
 
   useEffect(() => {
     setDestInput(destination?.label ?? '');
